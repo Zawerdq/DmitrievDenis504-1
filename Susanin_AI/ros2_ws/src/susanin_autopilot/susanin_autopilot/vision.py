@@ -59,6 +59,15 @@ class VisionConfig:
     finish_hsv_high: List[int] = field(default_factory=lambda: [80, 255, 255])
     finish_top: float = 0.60
 
+    # Проекция зоны торможения с запасом на поворот, доли размера кадра.
+    boundary_enabled: bool = False
+    boundary_top: float = 0.65
+    boundary_far_width: float = 0.45
+    boundary_near_width: float = 0.85
+    boundary_hsv_low: List[int] = field(default_factory=lambda: [18, 100, 80])
+    boundary_hsv_high: List[int] = field(default_factory=lambda: [40, 255, 255])
+    boundary_black_value: int = 75
+
     def validate(self) -> None:
         if self.track_mode not in TRACK_MODES:
             raise ValueError(f'track_mode должен быть одним из {TRACK_MODES}')
@@ -68,7 +77,12 @@ class VisionConfig:
             raise ValueError('roi_top должен быть в [0, 0.95)')
         if self.bands < 2:
             raise ValueError('bands должен быть >= 2')
-        for name in ('floor', 'track', 'line', 'balloon', 'finish'):
+        if not (0 <= self.boundary_top < 1 and
+                0 < self.boundary_far_width <= self.boundary_near_width <= 1):
+            raise ValueError('Некорректная геометрия зоны торможения')
+        if not 0 <= self.boundary_black_value <= 255:
+            raise ValueError('boundary_black_value должен быть в [0, 255]')
+        for name in ('floor', 'track', 'line', 'balloon', 'finish', 'boundary'):
             for suffix in ('low', 'high'):
                 value = getattr(self, f'{name}_hsv_{suffix}')
                 if len(value) != 3:
@@ -95,6 +109,7 @@ class Observation:
     balloon_fraction: float = 0.0
     finish_fraction: float = 0.0
     bands: List[Band] = field(default_factory=list)
+    boundary_ahead: bool = False
 
 
 def _in_range(hsv: np.ndarray, low: List[int], high: List[int]) -> np.ndarray:
@@ -142,6 +157,33 @@ def track_mask(hsv_roi: np.ndarray, cfg: VisionConfig) -> np.ndarray:
     return as_u8 > 0
 
 
+def _boundary_zone(cfg: VisionConfig) -> np.ndarray:
+    w, h = cfg.width - 1, cfg.height - 1
+    far = round(w * (1 - cfg.boundary_far_width) / 2)
+    near = round(w * (1 - cfg.boundary_near_width) / 2)
+    top = round(h * cfg.boundary_top)
+    return np.array([(far, top), (w - far, top), (w - near, h), (near, h)], np.int32)
+
+
+def _boundary_ahead(hsv: np.ndarray, cfg: VisionConfig) -> bool:
+    # Ищем жёлтую секцию с тёмным соседом. Считаем только связные пиксели
+    # внутри зоны, чтобы отдельные точки шума не складывались в препятствие.
+    top = round((cfg.height - 1) * cfg.boundary_top)
+    roi = hsv[top:]
+    yellow = _in_range(roi, cfg.boundary_hsv_low, cfg.boundary_hsv_high)
+    dark = (roi[:, :, 2] <= cfg.boundary_black_value).astype(np.uint8)
+    radius = max(2, round(cfg.width * 0.015))
+    nearby = cv2.dilate(dark, np.ones((2 * radius + 1, 2 * radius + 1), np.uint8))
+    zone = np.zeros_like(dark)
+    polygon = _boundary_zone(cfg)
+    polygon[:, 1] -= top
+    cv2.fillConvexPoly(zone, polygon, 1)
+    candidates = yellow.astype(np.uint8) & nearby & zone
+    _, _, stats, _ = cv2.connectedComponentsWithStats(candidates, connectivity=8)
+    minimum = max(4, round(cfg.width * cfg.height * 0.00025))
+    return bool(np.any(stats[1:, cv2.CC_STAT_AREA] >= minimum))
+
+
 def analyze(frame_bgr: np.ndarray, cfg: VisionConfig) -> Observation:
     """Разобрать один кадр (BGR, любой размер)."""
     small = cv2.resize(frame_bgr, (cfg.width, cfg.height), interpolation=cv2.INTER_AREA)
@@ -149,6 +191,8 @@ def analyze(frame_bgr: np.ndarray, cfg: VisionConfig) -> Observation:
     height, width = hsv.shape[:2]
     half = width / 2.0
     obs = Observation()
+    if cfg.boundary_enabled:
+        obs.boundary_ahead = _boundary_ahead(hsv, cfg)
 
     # --- туннель, шар, финиш ------------------------------------------------
     dark = hsv[int(height * cfg.dark_top):, :, 2] < cfg.dark_value
@@ -226,7 +270,12 @@ def draw_debug(frame_bgr: np.ndarray, obs: Observation, cfg: VisionConfig,
     if obs.track_found:
         target = int(width / 2 + obs.offset * width / 2)
         cv2.arrowedLine(image, (width // 2, height - 5), (target, top + 10), (0, 0, 255), 2)
+    if cfg.boundary_enabled:
+        color = (0, 0, 255) if obs.boundary_ahead else (220, 160, 0)
+        cv2.polylines(image, [_boundary_zone(cfg)], True, color, 2)
     lines = [text] if text else []
+    if obs.boundary_ahead:
+        lines.append('BOUNDARY STOP')
     lines.append(f'off {obs.offset:+.2f} far {obs.far_offset:+.2f} trk {obs.track_fraction:.2f}')
     lines.append(f'dark {obs.dark_fraction:.2f} bal {obs.balloon_fraction:.2f} '
                  f'fin {obs.finish_fraction:.2f}')
