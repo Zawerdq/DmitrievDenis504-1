@@ -166,6 +166,9 @@ class Autopilot:
                 self._enter(LOST, now, 'no_frames')
             return self._command()        # без кадра не едем даже до истечения таймаута
         self._last_frame = now
+        if getattr(obs, 'boundary_ahead', False):
+            self._enter(LOST, now, 'boundary_tape')
+            return self._command()
 
         if self.state == TUNNEL:
             return self._tunnel(obs, now)
