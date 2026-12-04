@@ -3,7 +3,8 @@
 Чистые функции над кадром (numpy + OpenCV), без ROS: одинаково работают на
 роботе, на записи с ноутбука и в симуляторе.
 
-Идея: получить маску «проходимой полосы», разрезать нижнюю часть кадра на
+Для тонкой разметки связываются короткие цветные отрезки в сечениях снизу вверх.
+Для широкой полосы: получить маску «проходимой полосы», разрезать нижнюю часть кадра на
 горизонтальные ленты и в каждой найти самый широкий сплошной участок маски.
 Середины этих участков дают смещение полосы относительно центра кадра.
 
@@ -47,6 +48,8 @@ class VisionConfig:
     line_hsv_low: List[int] = field(default_factory=lambda: [0, 0, 0])         # чёрная лента
     line_hsv_high: List[int] = field(default_factory=lambda: [179, 255, 60])
 
+    line_max_width: float = 0.25      # макс. ширина ленты в сечении, доля ширины кадра
+
     # Туннель: доля тёмных пикселей ниже dark_top
     dark_value: int = 50
     dark_top: float = 0.15
@@ -68,6 +71,13 @@ class VisionConfig:
             raise ValueError('roi_top должен быть в [0, 0.95)')
         if self.bands < 2:
             raise ValueError('bands должен быть >= 2')
+        if self.track_mode == 'line':
+            if not 0 < self.min_band_width <= self.line_max_width < 1:
+                raise ValueError('проверьте границы ширины ленты')
+            if self.bands > self.height - int(self.height * self.roi_top):
+                raise ValueError('слишком много сечений для области поиска')
+            if not 2 <= self.min_valid_bands <= self.bands:
+                raise ValueError('для линии нужны минимум два сечения')
         for name in ('floor', 'track', 'line', 'balloon', 'finish'):
             for suffix in ('low', 'high'):
                 value = getattr(self, f'{name}_hsv_{suffix}')
@@ -130,7 +140,7 @@ def track_mask(hsv_roi: np.ndarray, cfg: VisionConfig) -> np.ndarray:
     if cfg.track_mode == 'color':
         mask = _in_range(hsv_roi, cfg.track_hsv_low, cfg.track_hsv_high)
     elif cfg.track_mode == 'line':
-        mask = _in_range(hsv_roi, cfg.line_hsv_low, cfg.line_hsv_high)
+        return _in_range(hsv_roi, cfg.line_hsv_low, cfg.line_hsv_high)
     else:
         floor = _in_range(hsv_roi, cfg.floor_hsv_low, cfg.floor_hsv_high)
         dark = hsv_roi[..., 2] < cfg.dark_value
@@ -140,6 +150,60 @@ def track_mask(hsv_roi: np.ndarray, cfg: VisionConfig) -> np.ndarray:
     as_u8 = cv2.morphologyEx(as_u8, cv2.MORPH_OPEN, kernel)
     as_u8 = cv2.morphologyEx(as_u8, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
     return as_u8 > 0
+
+
+def _analyze_line(mask: np.ndarray, top: int, cfg: VisionConfig, obs: Observation) -> None:
+    """Связать узкие цветные участки на последовательных сечениях снизу вверх."""
+    height, width = mask.shape
+    half = width / 2
+    slices = []
+    for index in range(cfg.bands):
+        y = int(height * (1 - (index + 0.5) / cfg.bands))
+        # Голосование по трём строкам сохраняет тонкую наклонную ленту.
+        flags = mask[max(0, y - 1):y + 2].mean(axis=0) >= 0.5
+        edges = np.flatnonzero(np.diff(flags, prepend=False, append=False))
+        runs = [(int(left), int(end - 1)) for left, end in edges.reshape(-1, 2)
+                if cfg.min_band_width * width <= end - left <= cfg.line_max_width * width]
+        slices.append((top + y, runs))
+
+    # Якорь должен находиться в одном из двух ближних сечений. Проверяем каждую
+    # возможную цепочку оттуда, чтобы одиночное пятно у центра не закрыло ленту.
+    best = []
+    best_score = (0, -float('inf'), -float('inf'))
+    for start, (near_y, seeds) in enumerate(slices[:2]):
+        for left, right in seeds:
+            center = near_center = (left + right) / 2
+            path = [Band(near_y, left, right, True, False)]
+            slope = 0.0
+            bend = 0.0
+            for y, runs in slices[start + 1:]:
+                dy = path[-1].y - y
+                if dy > 2.1 * height / cfg.bands:
+                    break
+                expected = center + slope * dy
+                if not runs:
+                    continue
+                left, right = min(runs, key=lambda span: abs(sum(span) / 2 - expected))
+                next_center = (left + right) / 2
+                if abs(next_center - expected) > 2 * dy:
+                    continue
+                next_slope = (next_center - center) / dy
+                if len(path) > 1:
+                    bend += abs(next_slope - slope)
+                slope = next_slope
+                center = next_center
+                path.append(Band(y, left, right, True, False))
+            score = (len(path), -bend, -abs(near_center - half))
+            if score > best_score:
+                best, best_score = path, score
+
+    obs.bands = best[::-1]
+    if len(best) >= cfg.min_valid_bands and obs.track_fraction >= cfg.min_track_fraction:
+        near, far = best[0], best[-1]
+        near_x = (near.left + near.right) / 2
+        obs.offset = (near_x - half) / half
+        obs.far_offset = ((far.left + far.right) / 2 - near_x) / half
+        obs.track_found = True
 
 
 def analyze(frame_bgr: np.ndarray, cfg: VisionConfig) -> Observation:
@@ -167,6 +231,10 @@ def analyze(frame_bgr: np.ndarray, cfg: VisionConfig) -> Observation:
     top = int(height * cfg.roi_top)
     mask = track_mask(hsv[top:], cfg)
     obs.track_fraction = float(mask.mean())
+
+    if cfg.track_mode == 'line':
+        _analyze_line(mask, top, cfg, obs)
+        return obs
 
     band_height = max(1, mask.shape[0] // cfg.bands)
     min_width = cfg.min_band_width * width
@@ -215,6 +283,10 @@ def draw_debug(frame_bgr: np.ndarray, obs: Observation, cfg: VisionConfig,
                     cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 255), 1, cv2.LINE_AA)
         return image
     top = int(height * cfg.roi_top)
+    if cfg.track_mode == 'line':
+        roi = image[top:]
+        mask = track_mask(cv2.cvtColor(roi, cv2.COLOR_BGR2HSV), cfg)
+        roi[mask] = (255, 255, 0)
     cv2.line(image, (0, top), (width - 1, top), (128, 128, 128), 1)
     cv2.line(image, (width // 2, top), (width // 2, height - 1), (128, 128, 128), 1)
     for band in obs.bands:

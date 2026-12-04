@@ -67,6 +67,28 @@ def test_color_and_line_modes():
     assert line.track_found and line.offset > 0.2
 
 
+@pytest.mark.parametrize('direction', [-1, 1])
+def test_narrow_colored_tape_turn_with_distractors(direction):
+    image = np.full((H, W, 3), FLOOR, np.uint8)
+    tape = (0, 215, 255)
+    cfg = VisionConfig(track_mode='line', line_hsv_low=[20, 100, 65],
+                       line_hsv_high=[38, 255, 255], min_band_width=0.006,
+                       min_valid_bands=3, min_track_fraction=0.002)
+    # Узкая диагональ, небольшое пятно около центра и крупный объект сбоку.
+    image[220:235, 155:166] = tape
+    image[95:, :85] = tape
+    assert not analyze(image, cfg).track_found
+    cv2.line(image, (160 + direction * 24, 239), (160 + direction * 100, 95), tape, 3)
+    obs = analyze(image, cfg)
+    assert obs.track_found
+    assert obs.offset * direction > 0.14
+    # При левом повороте дальняя часть сливается с широким пятном.
+    assert obs.far_offset * direction > 0.20
+    for band in obs.bands:
+        expected = 160 + direction * (24 + (239 - band.y) * 76 / 144)
+        assert abs((band.left + band.right) / 2 - expected) < 2
+
+
 def test_tunnel_balloon_and_finish_are_measured():
     cfg = VisionConfig()
     dark = frame_with_track(100, 220)
