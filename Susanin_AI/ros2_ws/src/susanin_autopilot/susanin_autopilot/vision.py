@@ -60,6 +60,7 @@ class VisionConfig:
     finish_top: float = 0.60
 
     # Проекция зоны торможения с запасом на поворот, доли размера кадра.
+    boundary_require_dark_neighbor: bool = True
     boundary_enabled: bool = False
     boundary_top: float = 0.65
     boundary_far_width: float = 0.45
@@ -178,7 +179,9 @@ def _boundary_ahead(hsv: np.ndarray, cfg: VisionConfig) -> bool:
     polygon = _boundary_zone(cfg)
     polygon[:, 1] -= top
     cv2.fillConvexPoly(zone, polygon, 1)
-    candidates = yellow.astype(np.uint8) & nearby & zone
+    candidates = yellow.astype(np.uint8) & zone
+    if cfg.boundary_require_dark_neighbor:
+        candidates &= nearby
     _, _, stats, _ = cv2.connectedComponentsWithStats(candidates, connectivity=8)
     minimum = max(4, round(cfg.width * cfg.height * 0.00025))
     return bool(np.any(stats[1:, cv2.CC_STAT_AREA] >= minimum))
