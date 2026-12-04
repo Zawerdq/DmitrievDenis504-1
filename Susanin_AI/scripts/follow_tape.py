@@ -52,8 +52,8 @@ def capture(source, frames, done):
 def decision(obs):
     if not obs.track_found:
         return 'LINE LOST', STOP_MESSAGE
-    turn = max(-40, min(40, round(48 * obs.offset + 18 * obs.far_offset)))
-    return 'FOLLOW', drive_message(turn, 85 - abs(turn) // 2)
+    turn = max(-95, min(95, round(55 * obs.offset + 95 * obs.far_offset)))
+    return 'FOLLOW', drive_message(turn, max(0, 85 - abs(turn)))
 
 
 def main():
@@ -69,7 +69,7 @@ def main():
     if args.seconds <= 0:
         parser.error('--seconds должен быть положительным')
     low, high = COLORS[args.tape]
-    cfg = VisionConfig(track_mode='line', line_hsv_low=low, line_hsv_high=high,
+    cfg = VisionConfig(track_mode='line', line_max_width=1.0, roi_top=0.30, line_hsv_low=low, line_hsv_high=high,
                        min_band_width=0.006, min_valid_bands=3, min_track_fraction=0.002)
     if args.config:
         settings = json.loads(args.config.read_text())

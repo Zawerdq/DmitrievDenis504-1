@@ -72,7 +72,7 @@ class VisionConfig:
         if self.bands < 2:
             raise ValueError('bands должен быть >= 2')
         if self.track_mode == 'line':
-            if not 0 < self.min_band_width <= self.line_max_width < 1:
+            if not 0 < self.min_band_width <= self.line_max_width <= 1:
                 raise ValueError('проверьте границы ширины ленты')
             if self.bands > self.height - int(self.height * self.roi_top):
                 raise ValueError('слишком много сечений для области поиска')
@@ -150,6 +150,56 @@ def track_mask(hsv_roi: np.ndarray, cfg: VisionConfig) -> np.ndarray:
     as_u8 = cv2.morphologyEx(as_u8, cv2.MORPH_OPEN, kernel)
     as_u8 = cv2.morphologyEx(as_u8, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
     return as_u8 > 0
+
+
+def _follow_connected_line(mask, top, cfg, obs):
+    """Follow the tape connected to the foreground, including horizontal exits."""
+    height, width = mask.shape
+    half = width / 2
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8))
+    # Start on tape visible near the robot, preferring the nearest central run.
+    anchor = None
+    for y in range(height - 1, int(height * 0.65), -3):
+        xs = np.flatnonzero(labels[y])
+        if xs.size:
+            for label in np.unique(labels[y, xs]):
+                if stats[label, cv2.CC_STAT_HEIGHT] < height / 5:
+                    continue
+                section = xs[labels[y, xs] == label]
+                score = abs(section.mean() - half)
+                if anchor is None or score < anchor[0]:
+                    anchor = (score, label, y)
+            if anchor is not None:
+                break
+    if anchor is None:
+        return
+    _, label, bottom = anchor
+    component = labels == label
+    if component.mean() < cfg.min_track_fraction:
+        return
+    first = stats[label, cv2.CC_STAT_TOP]
+    # Sample densely so a horizontal branch between debug scanlines is visible.
+    rows = []
+    for y in range(bottom, first - 1, -3):
+        xs = np.flatnonzero(component[y])
+        if xs.size >= max(2, cfg.min_band_width * width):
+            rows.append(Band(top + y, int(xs[0]), int(xs[-1]), True, False))
+    if len(rows) < cfg.min_valid_bands or all(b.left == 0 and b.right == width - 1 for b in rows):
+        return
+    near = rows[0]
+    center = (near.left + near.right) / 2
+    centers = np.array([(b.left + b.right) / 2 for b in rows])
+    far = float(np.median(centers[-min(5, len(rows)):]))
+    # A sharp corner extends one edge sideways beyond the incoming strip.
+    left_exit = max(0, near.left - min(b.left for b in rows))
+    right_exit = max(0, max(b.right for b in rows) - near.right)
+    extension = right_exit - left_exit
+    if abs(extension) > width * 0.22 and abs(extension) > abs(far - center):
+        far = center + extension
+    obs.offset = (center - half) / half
+    obs.far_offset = float(np.clip((far - center) / half, -1, 1))
+    obs.bands = rows[::-max(1, len(rows) // cfg.bands)]
+    obs.track_found = True
 
 
 def _analyze_line(mask: np.ndarray, top: int, cfg: VisionConfig, obs: Observation) -> None:
@@ -233,7 +283,10 @@ def analyze(frame_bgr: np.ndarray, cfg: VisionConfig) -> Observation:
     obs.track_fraction = float(mask.mean())
 
     if cfg.track_mode == 'line':
-        _analyze_line(mask, top, cfg, obs)
+        if cfg.line_max_width == 1:
+            _follow_connected_line(mask, top, cfg, obs)
+        else:
+            _analyze_line(mask, top, cfg, obs)
         return obs
 
     band_height = max(1, mask.shape[0] // cfg.bands)
