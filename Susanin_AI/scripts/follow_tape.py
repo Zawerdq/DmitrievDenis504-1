@@ -27,6 +27,7 @@ COLORS = {
     'red': ([167, 48, 55], [13, 255, 255]),
 }
 BASE_FORWARD_PWM = 85
+DEFAULT_STRAIGHT_PWM = 100
 BOOST_FADE_TURN = 45
 
 
@@ -93,7 +94,7 @@ def main():
     parser.add_argument('--tape', choices=COLORS, required=True)
     parser.add_argument('--config', type=Path, help='JSON с параметрами зрения')
     parser.add_argument('--seconds', type=int, default=10)
-    parser.add_argument('--straight-pwm', type=int, default=BASE_FORWARD_PWM,
+    parser.add_argument('--straight-pwm', type=int, default=DEFAULT_STRAIGHT_PWM,
                         help=f'ШИМ на прямой ({BASE_FORWARD_PWM}–{PWM_MAX}), по умолчанию %(default)s')
     args = parser.parse_args()
     if args.seconds <= 0:
