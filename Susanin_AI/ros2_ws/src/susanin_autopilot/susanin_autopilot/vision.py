@@ -140,11 +140,7 @@ def track_mask(hsv_roi: np.ndarray, cfg: VisionConfig) -> np.ndarray:
     if cfg.track_mode == 'color':
         mask = _in_range(hsv_roi, cfg.track_hsv_low, cfg.track_hsv_high)
     elif cfg.track_mode == 'line':
-        mask = _in_range(hsv_roi, cfg.line_hsv_low, cfg.line_hsv_high)
-        if cfg.line_max_width == 1 and cfg.line_hsv_low[0] > cfg.line_hsv_high[0]:
-            kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 15))
-            mask = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_CLOSE, kernel) > 0
-        return mask
+        return _in_range(hsv_roi, cfg.line_hsv_low, cfg.line_hsv_high)
     else:
         floor = _in_range(hsv_roi, cfg.floor_hsv_low, cfg.floor_hsv_high)
         dark = hsv_roi[..., 2] < cfg.dark_value
@@ -163,7 +159,7 @@ def _follow_connected_line(mask, top, cfg, obs):
     _, labels, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8))
     # Start on tape visible near the robot, preferring the nearest central run.
     anchor = None
-    for y in range(height - 1, int(height * 0.25), -3):
+    for y in range(height - 1, int(height * 0.65), -3):
         xs = np.flatnonzero(labels[y])
         if xs.size:
             for label in np.unique(labels[y, xs]):
