@@ -24,7 +24,7 @@ COLORS = {
     'yellow': ([18, 150, 80], [40, 255, 255]),
     'black': ([0, 0, 0], [179, 255, 60]),
     'blue': ([95, 90, 50], [130, 255, 255]),
-    'red': ([170, 90, 60], [10, 255, 255]),
+    'red': ([167, 48, 55], [13, 255, 255]),
 }
 
 
@@ -52,8 +52,30 @@ def capture(source, frames, done):
 def decision(obs):
     if not obs.track_found:
         return 'LINE LOST', STOP_MESSAGE
+    if abs(obs.far_offset) >= 0.48:
+        pivot = 115 if obs.far_offset > 0 else -115
+        return 'PIVOT', drive_message(pivot, 0)
     turn = max(-95, min(95, round(55 * obs.offset + 95 * obs.far_offset)))
     return 'FOLLOW', drive_message(turn, max(0, 85 - abs(turn)))
+
+
+class TapeRun:
+    def __init__(self):
+        self.seen = False
+        self.lost_since = None
+
+    def update(self, obs, now):
+        if self.lost_since is not None and now - self.lost_since >= 5.0:
+            return 'STOP LOST 5s', STOP_MESSAGE
+        if obs.track_found:
+            self.seen = True
+            self.lost_since = None
+            return decision(obs)
+        if not self.seen:
+            return 'WAIT FOR TAPE', STOP_MESSAGE
+        if self.lost_since is None:
+            self.lost_since = now
+        return 'GAP FORWARD', drive_message(0, 65)
 
 
 def main():
@@ -92,6 +114,7 @@ def main():
         threading.Thread(target=capture, args=(args.camera, frames, done), daemon=True).start()
         start = time.monotonic()
         previous = None
+        run = TapeRun()
         while not link or time.monotonic() - start < args.seconds:
             try:
                 stamp, frame = frames.get(timeout=3 if previous is None else 0.4)
@@ -100,7 +123,7 @@ def main():
             if frame is None:
                 raise RuntimeError('Нет изображения с камеры')
             obs = analyze(frame, cfg)
-            state, message = decision(obs)
+            state, message = run.update(obs, time.monotonic())
             if time.monotonic() - stamp > 0.4:
                 raise RuntimeError('Устаревший кадр')
             if link:
@@ -110,8 +133,10 @@ def main():
             if state != previous:
                 print(state, flush=True)
                 previous = state
-            if link and state != 'FOLLOW':
+            if link and state == 'STOP LOST 5s':
                 break
+            if not link and state == 'STOP LOST 5s' and obs.track_found:
+                run = TapeRun()
             if args.show:
                 cv2.imshow('Susanin', draw_debug(frame, obs, cfg, text=state))
                 if cv2.waitKey(1) & 255 in (27, ord('q')):
