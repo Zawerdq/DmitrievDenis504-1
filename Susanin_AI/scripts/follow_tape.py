@@ -55,10 +55,10 @@ def capture(source, frames, done):
 def decision(obs, straight_pwm):
     if not obs.track_found:
         return 'LINE LOST', STOP_MESSAGE
-    if abs(obs.far_offset) >= 0.48:
-        pivot = 115 if obs.far_offset > 0 else -115
-        return 'PIVOT', drive_message(pivot, 0)
-    turn = max(-95, min(95, round(55 * obs.offset + 95 * obs.far_offset)))
+    # При максимальном повороте внутренняя гусеница останавливается.
+    # Ограничение действует и на первом кадре, и при повторном захвате линии.
+    max_turn = BASE_FORWARD_PWM // 2
+    turn = max(-max_turn, min(max_turn, round(55 * obs.offset + 95 * obs.far_offset)))
     boost_fraction = max(0, 1 - abs(turn) / BOOST_FADE_TURN)
     boost = round((straight_pwm - BASE_FORWARD_PWM) * boost_fraction)
     forward = max(0, BASE_FORWARD_PWM - abs(turn)) + boost
@@ -142,7 +142,7 @@ def main():
                     break
                 link.send_text(message)
             if state != previous:
-                print(state, flush=True)
+                print(state, message, flush=True)
                 previous = state
             if link and state == 'STOP LOST 5s':
                 break
