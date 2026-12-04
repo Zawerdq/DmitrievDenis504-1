@@ -32,7 +32,6 @@ class AutopilotNode(Node):
         self._vision = declare_dataclass(self, 'vision', VisionConfig())
         self._vision.validate()
         pilot_cfg = declare_dataclass(self, 'pilot', ap.AutopilotConfig())
-        pilot_cfg.route = [event for event in pilot_cfg.route if event]   # [''] = пустой маршрут
         self._pilot = ap.Autopilot(pilot_cfg)
 
         self._source_spec = str(self.declare_parameter('source', '/dev/video0').value)

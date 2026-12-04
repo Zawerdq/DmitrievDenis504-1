@@ -163,7 +163,7 @@ python3 - "$FRAMES" <<'PYEOF'
 import os, sys
 import cv2
 from susanin_autopilot import sim
-world = sim.make_world(centerline=sim.s_curve(straight=3.5, tail=0.5), size_m=(3.0, 6.5))
+world = sim.make_world(centerline=sim.s_curve(straight=3.5, tail=0.5), size_m=(3.0, 6.5), tape_width=0.019)
 robot, camera = sim.start_pose(world), sim.Camera()
 for index in range(450):                      # 15 с прямой полосы при 30 кадр/с
     cv2.imwrite(os.path.join(sys.argv[1], f'{index:06d}.jpg'), sim.render(world, robot, camera))

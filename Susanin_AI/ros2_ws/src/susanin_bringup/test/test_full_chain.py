@@ -44,9 +44,11 @@ def load():
     return ControlConfig(**control), VisionConfig(**auto['vision']), auto['pilot']
 
 
-def drive(world, route, seconds=150.0, lateral=0.0, heading=0.0):
+def drive(world, route=None, seconds=150.0, lateral=0.0, heading=0.0):
     control_cfg, vision_cfg, pilot_params = load()
-    pilot = ap.Autopilot(ap.AutopilotConfig(**dict(pilot_params, route=route)))
+    if route is not None:
+        pilot_params["route"] = route
+    pilot = ap.Autopilot(ap.AutopilotConfig(**pilot_params))
     controller = TrackController(control_cfg)
     robot = sim.start_pose(world, lateral=lateral, heading_error_deg=heading)
     robot.response = 0.1
@@ -75,9 +77,9 @@ def drive(world, route, seconds=150.0, lateral=0.0, heading=0.0):
 
 @pytest.mark.parametrize('lateral,heading', [(0.0, 0.0), (0.10, 0.0), (-0.10, 10.0)])
 def test_default_parameters_follow_the_track(lateral, heading):
-    world = sim.make_world()
-    pilot, worst, robot = drive(world, ['finish'], lateral=lateral, heading=heading)
-    assert pilot.state == ap.FINISHED, pilot.reason
+    world = sim.make_world(tape_width=0.019)
+    pilot, worst, robot = drive(world, lateral=lateral, heading=heading)
+    assert (pilot.state, pilot.reason) == (ap.LOST, 'track_lost')
     assert worst < world.track_width / 2 - 0.04
     end_x, end_y = world.centerline[-1]
     assert math.hypot(robot.x - end_x, robot.y - end_y) < 0.6
@@ -85,7 +87,7 @@ def test_default_parameters_follow_the_track(lateral, heading):
 
 def test_default_parameters_full_route():
     world = sim.make_world(centerline=sim.s_curve(straight=2.0), size_m=(3.0, 5.6),
-                           tunnel_at=(0.8, 1.3), balloon_at=3.6, finish_at=4.1)
+                           tunnel_at=(0.8, 1.3), balloon_at=3.6, finish_at=4.1, tape_width=0.019)
     pilot, worst, _ = drive(world, ['tunnel', 'balloon', 'finish'])
     assert pilot.state == ap.FINISHED and pilot.reason == 'finish_marker'
     assert worst < world.track_width / 2 - 0.04

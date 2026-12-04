@@ -81,16 +81,17 @@ susanin_autopilot:
       height: 240
       roi_top: 0.40          # полоса ищется ниже этой доли высоты кадра
       bands: 6
-      min_band_width: 0.10
-      min_valid_bands: 2
-      min_track_fraction: 0.05
-      track_mode: "not_floor"            # not_floor | color | line
+      min_band_width: 0.006    # около 2 пикселей при ширине кадра 320
+      min_valid_bands: 3
+      min_track_fraction: 0.002
+      track_mode: "line"            # not_floor | color | line
       floor_hsv_low: [90, 60, 40]        # синий пол. НЕ ИЗМЕРЕНО
       floor_hsv_high: [130, 255, 255]
       track_hsv_low: [5, 30, 70]         # дерево (для track_mode: color). НЕ ИЗМЕРЕНО
       track_hsv_high: [35, 200, 255]
-      line_hsv_low: [0, 0, 0]            # разметка (для track_mode: line). НЕ ИЗМЕРЕНО
-      line_hsv_high: [179, 255, 60]
+      line_max_width: 0.25
+      line_hsv_low: [20, 100, 65]            # жёлтая изолента в симуляторе; подобрать по камере
+      line_hsv_high: [38, 255, 255]
       dark_value: 50                     # яркость, ниже которой пиксель считается «тёмным» (туннель)
       dark_top: 0.15
       balloon_hsv_low: [140, 80, 80]     # цвет шара. НЕ ИЗМЕРЕНО
@@ -112,10 +113,9 @@ susanin_autopilot:
       lost_timeout: 0.6      # с без полосы до остановки
       frame_timeout: 0.4     # с без кадра до остановки
       max_run_time: 180.0
-      # События по порядку трассы. Пока цвета шара и финиша не подобраны — только
-      # езда по полосе до её конца: route: ["finish"]. Полный маршрут:
-      # ["tunnel", "balloon", "finish"]. Пустой маршрут: [""].
-      route: ["finish"]
+      # Первые заезды по изоленте без событий. Для полного маршрута после
+      # калибровки меток: ["tunnel", "balloon", "finish"].
+      route: [""]
       tunnel_approach_fraction: 0.15
       tunnel_enter_fraction: 0.45
       tunnel_exit_fraction: 0.15
@@ -127,7 +127,6 @@ susanin_autopilot:
       balloon_time: 3.0      # с. НЕ ИЗМЕРЕНО
       finish_fraction: 0.08
       finish_delay: 0.5
-      # Нет финишной метки — финишем считается конец полосы. Если метку на арене
-      # разрешат, поставьте false: финиш будет засчитываться только по метке.
-      finish_on_track_end: true
+      # Перерыв в изоленте на испытаниях считается потерей линии.
+      finish_on_track_end: false
       finish_min_track_time: 2.0  # с: сколько нужно вести полосу, чтобы её конец был финишем
