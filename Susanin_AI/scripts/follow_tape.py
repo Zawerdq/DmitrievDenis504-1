@@ -15,7 +15,7 @@ for package in ('susanin_autopilot', 'susanin_esp32_bridge'):
     sys.path.insert(0, str(SRC / package))
 
 from susanin_autopilot.vision import VisionConfig, analyze, draw_debug
-from susanin_esp32_bridge.protocol import STOP_MESSAGE, drive_message
+from susanin_esp32_bridge.protocol import PWM_MAX, STOP_MESSAGE, drive_message
 from susanin_esp32_bridge.transport import WebSocketTransport
 
 COLORS = {
@@ -26,6 +26,8 @@ COLORS = {
     'blue': ([95, 90, 50], [130, 255, 255]),
     'red': ([167, 48, 55], [13, 255, 255]),
 }
+BASE_FORWARD_PWM = 85
+BOOST_FADE_TURN = 45
 
 
 def capture(source, frames, done):
@@ -49,18 +51,22 @@ def capture(source, frames, done):
         camera.release()
 
 
-def decision(obs):
+def decision(obs, straight_pwm):
     if not obs.track_found:
         return 'LINE LOST', STOP_MESSAGE
     if abs(obs.far_offset) >= 0.48:
         pivot = 115 if obs.far_offset > 0 else -115
         return 'PIVOT', drive_message(pivot, 0)
     turn = max(-95, min(95, round(55 * obs.offset + 95 * obs.far_offset)))
-    return 'FOLLOW', drive_message(turn, max(0, 85 - abs(turn)))
+    boost_fraction = max(0, 1 - abs(turn) / BOOST_FADE_TURN)
+    boost = round((straight_pwm - BASE_FORWARD_PWM) * boost_fraction)
+    forward = max(0, BASE_FORWARD_PWM - abs(turn)) + boost
+    return 'FOLLOW', drive_message(turn, forward)
 
 
 class TapeRun:
-    def __init__(self):
+    def __init__(self, straight_pwm):
+        self.straight_pwm = straight_pwm
         self.seen = False
         self.lost_since = None
 
@@ -70,7 +76,7 @@ class TapeRun:
         if obs.track_found:
             self.seen = True
             self.lost_since = None
-            return decision(obs)
+            return decision(obs, self.straight_pwm)
         if not self.seen:
             return 'WAIT FOR TAPE', STOP_MESSAGE
         if self.lost_since is None:
@@ -87,9 +93,13 @@ def main():
     parser.add_argument('--tape', choices=COLORS, required=True)
     parser.add_argument('--config', type=Path, help='JSON с параметрами зрения')
     parser.add_argument('--seconds', type=int, default=10)
+    parser.add_argument('--straight-pwm', type=int, default=BASE_FORWARD_PWM,
+                        help=f'ШИМ на прямой ({BASE_FORWARD_PWM}–{PWM_MAX}), по умолчанию %(default)s')
     args = parser.parse_args()
     if args.seconds <= 0:
         parser.error('--seconds должен быть положительным')
+    if not BASE_FORWARD_PWM <= args.straight_pwm <= PWM_MAX:
+        parser.error(f'--straight-pwm должен быть от {BASE_FORWARD_PWM} до {PWM_MAX}')
     low, high = COLORS[args.tape]
     cfg = VisionConfig(track_mode='line', line_max_width=1.0, roi_top=0.30, line_hsv_low=low, line_hsv_high=high,
                        min_band_width=0.006, min_valid_bands=3, min_track_fraction=0.002)
@@ -114,7 +124,7 @@ def main():
         threading.Thread(target=capture, args=(args.camera, frames, done), daemon=True).start()
         start = time.monotonic()
         previous = None
-        run = TapeRun()
+        run = TapeRun(args.straight_pwm)
         while not link or time.monotonic() - start < args.seconds:
             try:
                 stamp, frame = frames.get(timeout=3 if previous is None else 0.4)
@@ -136,7 +146,7 @@ def main():
             if link and state == 'STOP LOST 5s':
                 break
             if not link and state == 'STOP LOST 5s' and obs.track_found:
-                run = TapeRun()
+                run = TapeRun(args.straight_pwm)
             if args.show:
                 cv2.imshow('Susanin', draw_debug(frame, obs, cfg, text=state))
                 if cv2.waitKey(1) & 255 in (27, ord('q')):
