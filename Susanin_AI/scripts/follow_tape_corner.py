@@ -43,6 +43,7 @@ def process_frame(frame, cfg, controller, now):
     obs = analyze(frame, cfg)
     mask = color_mask(frame, cfg.line_hsv_low, cfg.line_hsv_high)
     # A distant strip can be entirely above the foreground anchor used by analyze().
+    shape = measure(mask)
     if not obs.track_found:
         top = int(frame.shape[0] * cfg.roi_top)
         region = mask[top:]
@@ -55,11 +56,11 @@ def process_frame(frame, cfg, controller, now):
             length, width = max(sides), min(sides)
             if (width >= 2 and length >= .14 * frame.shape[1]
                     and length >= 3 * width and area >= .35 * length * width):
+                shape.distant_only = True
                 obs.track_found = True
                 obs.offset = float(np.clip(2 * cx / frame.shape[1] - 1, -1, 1))
                 obs.far_offset = 0.0
                 break
-    shape = measure(mask)
     return obs, controller.update(now, obs, shape)
 
 def run():

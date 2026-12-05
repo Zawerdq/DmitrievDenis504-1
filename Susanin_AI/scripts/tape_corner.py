@@ -10,6 +10,7 @@ class Shape:
     corner_y: float = 0.0     # fractional height from top
     near: float = 0.0         # offsets in half-frame widths
     far: float = 0.0
+    distant_only: bool = False
     narrow_path: bool = False
 
 
@@ -18,7 +19,7 @@ def measure(mask):
     h, w = mask.shape
     samples = []
     prev = None
-    for frac in np.linspace(.90, .32, 24):
+    for frac in np.linspace(.90, .32, 48):
         row = round(frac * (h - 1))
         band = mask[max(0, row-1):row+2].astype(bool)
         filled = band.sum(axis=0) >= 2
@@ -124,7 +125,7 @@ class Controller:
         self.approach_end = None
         self.turn_side = 0
         self.stopped = None
-        self.seen = False
+        self.first_seen = None
         self.gap_since = None
 
     def stop(self, reason):
@@ -137,17 +138,23 @@ class Controller:
         if self.gap_since is not None and now - self.gap_since >= 5.0:
             return self.stop("STOP LOST 5s")
         if not obs.track_found:
-            if not self.seen:
+            if self.first_seen is None:
                 return "WAIT FOR TAPE", 0, 0
             if self.gap_since is None:
                 self.gap_since = now
-                self.direction = self.candidate = self.count = 0
-                self.approach_end = None
-                self.aligned = 0
-                self.outgoing_seen = False
+                self.candidate = self.count = self.aligned = 0
             return "GAP FORWARD", 0, 65
-        self.gap_since = None
-        self.seen = True
+        if self.gap_since is not None:
+            gap = now - self.gap_since
+            if gap > .6:
+                self.direction = 0
+                self.approach_end = None
+                self.outgoing_seen = False
+            elif self.direction:
+                self.started += gap
+            self.gap_since = None
+        if self.first_seen is None:
+            self.first_seen = now
         if self.approach_end is not None:
             if now < self.approach_end:
                 return "APPROACH", 0, 60
@@ -158,7 +165,7 @@ class Controller:
             self.aligned = 0
         if not self.direction:
             side = shape.side
-            if side and side*obs.far_offset > .30:
+            if side and side * obs.far_offset >= -.10:
                 self.count = self.count+1 if side == self.candidate else 1
                 self.candidate = side
                 if self.count >= 2 and shape.corner_y >= self.cfg.entry_y:
@@ -167,9 +174,16 @@ class Controller:
                     return "APPROACH", 0, 60
             else:
                 self.count = self.candidate = 0
-            x = max(-95, min(95, round(55*obs.offset+95*obs.far_offset)))
-            y = max(0, 85-abs(x))
-            return "FOLLOW", x, min(y,45) if self.candidate else y
+            if self.candidate:
+                return "CORNER CANDIDATE", 0, 60
+            if shape.distant_only:
+                return "DISTANT TAPE", 0, 65
+            # Keep both tracks moving forward until the corner is confirmed.
+            if now - self.first_seen < .3:
+                return "START STRAIGHT", 0, 65
+            error = .65 * obs.offset + .35 * obs.far_offset
+            x = 0 if abs(error) <= .12 else max(-30, min(30, round(45 * error)))
+            return "FOLLOW", x, 100
         if now-self.started >= self.cfg.timeout:
             return self.stop("TURN TIMEOUT")
         usable = obs.track_found and shape.narrow_path
