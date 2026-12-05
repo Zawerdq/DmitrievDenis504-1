@@ -66,6 +66,7 @@ def process_frame(frame, cfg, controller, now):
 def run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tape", choices=COLORS, required=True)
+    parser.add_argument("--visual-corner", action="store_true", help="Подъезд и выход по геометрии ленты в кадре")
     parser.add_argument("--drive", action="store_true")
     parser.add_argument("--show", action="store_true")
     parser.add_argument("--seconds", type=float, default=15)
@@ -92,7 +93,11 @@ def run():
         cfg = make_vision_config(args.tape, vision_settings)
     except (ValueError, TypeError, OSError) as exc:
         parser.error(str(exc))
-    ctl = Controller(turn_cfg)
+    make_controller = lambda: Controller(turn_cfg)
+    if args.visual_corner:
+        from visual_corner import VisualTurn, tape_geometry
+        make_controller = lambda: VisualTurn(turn_cfg.power)
+    ctl = make_controller()
     print("Turn settings:", turn_cfg, flush=True)
     frames = queue.Queue(maxsize=1)
     done = threading.Event()
@@ -120,7 +125,12 @@ def run():
             now = time.monotonic()
             if now-stamp > .4:
                 raise RuntimeError("Stale camera frame")
-            obs, (state, x, y) = process_frame(frame, cfg, ctl, now)
+            if args.visual_corner:
+                obs = analyze(frame, cfg)
+                mask = color_mask(frame, cfg.line_hsv_low, cfg.line_hsv_high)
+                state, x, y = ctl.update(tape_geometry(mask), now)
+            else:
+                obs, (state, x, y) = process_frame(frame, cfg, ctl, now)
             now = time.monotonic()
             if now-stamp > .4:
                 raise RuntimeError("Processing exceeded frame age limit")
@@ -142,7 +152,7 @@ def run():
             if ctl.stopped:
                 if link:
                     break
-                ctl = Controller(turn_cfg)
+                ctl = make_controller()
     finally:
         done.set()
         try:
