@@ -94,10 +94,19 @@ class VisualTurn:
             return self.stop("TURN NO PROGRESS")
         if not side and width < .48 and height > .25:
             self.outgoing = True
-        centred = self.outgoing and not side and abs(near-.5)<.20 and abs(far-.5)<.18 and abs(near-far)<.20
-        self.aligned = self.aligned+1 if centred else 0
-        if self.aligned >= 3:
-            self.side = self.candidate = self.count = self.aligned = 0
-            return "EXIT", 0, 65
-        return ("TURN LEFT" if self.side<0 else "TURN RIGHT",
-                self.side*(min(65, self.power) if self.outgoing else self.power), 0)
+        if self.outgoing and not side and height > .25:
+            # Positive image error means tape on the right, matching FOLLOW.
+            # Aim down the outgoing strip and translate slowly to remove lateral offset.
+            target_error = .35*(near-.5) + .65*(far-.5)
+            heading_error = far-near
+            steering = round(180*target_error + 55*heading_error)
+            steering = int(np.clip(steering, -self.power, self.power))
+            centred = abs(near-.5)<.10 and abs(far-.5)<.10 and abs(heading_error)<.12
+            self.aligned = self.aligned+1 if centred else 0
+            if self.aligned >= 3:
+                self.side = self.candidate = self.count = self.aligned = 0
+                self.outgoing = False
+                return "EXIT", 0, 65
+            return "ALIGN", steering, 50
+        self.aligned = 0
+        return ("TURN LEFT" if self.side<0 else "TURN RIGHT", self.side*self.power, 0)
