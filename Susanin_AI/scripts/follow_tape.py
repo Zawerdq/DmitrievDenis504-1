@@ -49,11 +49,42 @@ def capture(source, frames, done):
         camera.release()
 
 
-def decision(obs):
-    if not obs.track_found:
-        return 'LINE LOST', STOP_MESSAGE
-    turn = max(-95, min(95, round(55 * obs.offset + 95 * obs.far_offset)))
-    return 'FOLLOW', drive_message(turn, max(0, 85 - abs(turn)))
+class TapeRun:
+    def __init__(self, base, max_turn):
+        self.base = base
+        self.max_turn = max_turn
+        self.tracking = False
+        self.lost_since = None
+        self.confirmed_frames = 0
+        self.previous_turn = 0
+        self.stopped = False
+
+    def update(self, obs, now):
+        if self.lost_since is not None and now - self.lost_since >= 6.0:
+            self.stopped = True
+        if self.stopped:
+            return 'STOP LOST 6s', STOP_MESSAGE
+
+        self.confirmed_frames = min(2, self.confirmed_frames + 1) if obs.track_found else 0
+        if not obs.track_found and self.tracking:
+            self.tracking = False
+            self.lost_since = now
+            self.previous_turn = 0
+        if self.confirmed_frames == 2:
+            self.tracking = True
+            self.lost_since = None
+        if not self.tracking:
+            if self.lost_since is None:
+                return 'WAIT FOR TAPE', STOP_MESSAGE
+            return 'GAP FORWARD', drive_message(0, self.base)
+
+        # far_offset measures where the tape goes relative to its near section.
+        strength = max(-1.0, min(1.0, 0.7 * obs.offset + 1.4 * obs.far_offset))
+        requested = round(self.max_turn * strength)
+        # A single extreme observation contributes at most half the steering range.
+        turn = round((requested + self.previous_turn) / 2)
+        self.previous_turn = requested
+        return 'FOLLOW', drive_message(turn, self.base)
 
 
 def main():
@@ -65,7 +96,12 @@ def main():
     parser.add_argument('--tape', choices=COLORS, required=True)
     parser.add_argument('--config', type=Path, help='JSON с параметрами зрения')
     parser.add_argument('--seconds', type=int, default=10)
+    parser.add_argument('--straight-pwm', type=int, default=100)
+    parser.add_argument('--turn-pwm', type=int, default=30)
     args = parser.parse_args()
+    if not (0 <= args.turn_pwm < args.straight_pwm and args.straight_pwm + args.turn_pwm <= 255):
+        parser.error('Требуется 0 <= turn-pwm < straight-pwm и сумма не больше 255')
+    run = TapeRun(args.straight_pwm, args.turn_pwm)
     if args.seconds <= 0:
         parser.error('--seconds должен быть положительным')
     low, high = COLORS[args.tape]
@@ -89,6 +125,8 @@ def main():
         if link:
             link.connect()
             link.send_text(STOP_MESSAGE)
+            # Match the chassis wiring before sending any drive command.
+            link.send_text('{"invert1":1}')
         threading.Thread(target=capture, args=(args.camera, frames, done), daemon=True).start()
         start = time.monotonic()
         previous = None
@@ -100,7 +138,7 @@ def main():
             if frame is None:
                 raise RuntimeError('Нет изображения с камеры')
             obs = analyze(frame, cfg)
-            state, message = decision(obs)
+            state, message = run.update(obs, time.monotonic())
             if time.monotonic() - stamp > 0.4:
                 raise RuntimeError('Устаревший кадр')
             if link:
@@ -108,9 +146,9 @@ def main():
                     break
                 link.send_text(message)
             if state != previous:
-                print(state, flush=True)
+                print(state, message, flush=True)
                 previous = state
-            if link and state != 'FOLLOW':
+            if link and state == 'STOP LOST 6s':
                 break
             if args.show:
                 cv2.imshow('Susanin', draw_debug(frame, obs, cfg, text=state))
