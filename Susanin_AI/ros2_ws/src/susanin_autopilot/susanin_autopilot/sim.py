@@ -25,6 +25,7 @@ WOOD = (120, 170, 205)      # светлое дерево
 DARK = (12, 12, 12)         # тень туннеля
 BALLOON = (160, 40, 200)    # пурпурный шар
 FINISH = (60, 200, 60)      # зелёная метка
+TAPE = (0, 215, 255)        # жёлтая изолента для демонстрации
 WALL = (150, 150, 150)      # всё, что выше горизонта
 
 Point = Tuple[float, float]
@@ -117,7 +118,7 @@ def make_world(centerline: Optional[List[Point]] = None, track_width: float = 0.
                size_m: Tuple[float, float] = (3.0, 4.5), ppm: float = 200.0,
                tunnel_at: Optional[Tuple[float, float]] = None,
                balloon_at: Optional[float] = None,
-               finish_at: Optional[float] = None) -> World:
+               finish_at: Optional[float] = None, tape_width: float = 0.0) -> World:
     """Нарисовать карту. Расстояния событий — в метрах вдоль осевой линии от старта."""
     centerline = centerline or s_curve()
     image = np.full((int(size_m[1] * ppm), int(size_m[0] * ppm), 3), FLOOR, np.uint8)
@@ -128,6 +129,8 @@ def make_world(centerline: Optional[List[Point]] = None, track_width: float = 0.
         cv2.polylines(image, [pixels], False, color, max(1, int(width_m * ppm)), cv2.LINE_8)
 
     draw(centerline, WOOD, track_width)
+    if tape_width > 0:
+        draw(centerline, TAPE, tape_width)
 
     def fill_section(begin: float, end: float, width_m: float, color) -> None:
         """Закрасить участок поперёк полосы с ровными торцами (без скруглений)."""

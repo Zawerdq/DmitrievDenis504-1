@@ -1,0 +1,15 @@
+{
+  "camera_height_m": 0.12,
+  "camera_forward_m": 0.08,
+  "camera_pitch_deg": 45.0,
+  "camera_hfov_deg": 65.0,
+  "track_gauge_m": 0.18,
+  "max_speed_mps": 0.45,
+  "yaw_efficiency": 0.75,
+  "cruise_pwm": 150,
+  "turn_pwm": 125,
+  "lookahead_m": 0.18,
+  "memory_s": 2.0,
+  "invert1": 1,
+  "invert2": 0
+}

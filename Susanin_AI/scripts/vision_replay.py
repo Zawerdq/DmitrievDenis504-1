@@ -14,7 +14,7 @@
     python scripts/vision_replay.py --demo                                 # синтетическая трасса
 
 --sample x,y,w,h печатает диапазон HSV в прямоугольнике первого кадра: так подбираются
-пороги floor_hsv_* / track_hsv_* для susanin.yaml (координаты — в пикселях исходного кадра).
+пороги line_hsv_* / floor_hsv_* / track_hsv_* для susanin.yaml (координаты — в пикселях исходного кадра).
 """
 
 from __future__ import annotations
@@ -45,7 +45,6 @@ def load_configs(path: str):
         params = yaml.safe_load(handle)['susanin_autopilot']['ros__parameters']
     vision = VisionConfig(**params.get('vision', {}))
     pilot = ap.AutopilotConfig(**params.get('pilot', {}))
-    pilot.route = [event for event in pilot.route if event]
     vision.validate()
     pilot.validate()
     return vision, pilot
@@ -53,21 +52,34 @@ def load_configs(path: str):
 
 def sample_hsv(frame: np.ndarray, spec: str) -> None:
     x, y, w, h = (int(v) for v in spec.split(','))
+    if min(x, y) < 0 or min(w, h) <= 0 or x + w > frame.shape[1] or y + h > frame.shape[0]:
+        raise ValueError('прямоугольник должен целиком лежать внутри кадра')
     patch = cv2.cvtColor(frame[y:y + h, x:x + w], cv2.COLOR_BGR2HSV).reshape(-1, 3)
-    if patch.size == 0:
-        print('Прямоугольник вне кадра'); return
-    low = np.percentile(patch, 2, axis=0).astype(int)
-    high = np.percentile(patch, 98, axis=0).astype(int)
-    print(f'HSV в прямоугольнике {spec}: медиана {np.median(patch, axis=0).astype(int).tolist()}')
-    print(f'  диапазон 2–98 %:  low {low.tolist()}  high {high.tolist()}')
-    margin_low = [max(0, low[0] - 8), max(0, low[1] - 40), max(0, low[2] - 40)]
-    margin_high = [min(179, high[0] + 8), min(255, high[1] + 40), min(255, high[2] + 40)]
-    print(f'  с запасом для YAML: low {margin_low}  high {margin_high}')
+    # Отсчитываем оттенок от середины образца по кругу, в том числе для красной ленты.
+    hues = patch[:, 0].astype(int)
+    angles = hues * (2 * np.pi / 180)
+    center = round(np.arctan2(np.sin(angles).mean(), np.cos(angles).mean()) * 180 / (2 * np.pi))
+    samples = patch.astype(int)
+    samples[:, 0] = center + (hues - center + 90) % 180 - 90
+    low = np.floor(np.percentile(samples, 2, axis=0)).astype(int)
+    high = np.ceil(np.percentile(samples, 98, axis=0)).astype(int)
+    margin_low = np.maximum(0, low - [8, 40, 40])
+    margin_high = np.minimum(255, high + [8, 40, 40])
+    if high[0] - low[0] + 16 >= 179:
+        margin_low[0], margin_high[0] = 0, 179
+    else:
+        margin_low[0], margin_high[0] = (low[0] - 8) % 180, (high[0] + 8) % 180
+    low[0], high[0] = low[0] % 180, high[0] % 180
+    print(f'HSV в прямоугольнике {spec} (2–98 %): low {low.tolist()}  high {high.tolist()}')
+    print(f'  с запасом для YAML: low {margin_low.tolist()}  high {margin_high.tolist()}')
 
 
-def demo_frames():
+def demo_frames(line_mode: bool):
     """Кадры синтетической трассы: робот едет под управлением самого автопилота."""
     from susanin_autopilot import sim
+    if line_mode:
+        world = sim.make_world(tape_width=0.019)
+        return world, sim.start_pose(world, lateral=0.05, heading_error_deg=5), sim.Camera()
     world = sim.make_world(centerline=sim.s_curve(straight=2.0), size_m=(3.0, 5.6),
                            tunnel_at=(0.8, 1.3), balloon_at=3.6, finish_at=4.1)
     return world, sim.start_pose(world, lateral=0.08, heading_error_deg=8), sim.Camera()
@@ -87,7 +99,7 @@ def main() -> int:
         parser.error('укажите запись или --demo')
 
     vision, pilot_cfg = load_configs(args.config)
-    if args.demo:
+    if args.demo and vision.track_mode != 'line':
         pilot_cfg.route = ['tunnel', 'balloon', 'finish']   # на демо-трассе есть все события
     pilot = ap.Autopilot(pilot_cfg)
     out_dir = args.out or (os.path.join('recordings', 'demo_out') if args.demo
@@ -96,7 +108,7 @@ def main() -> int:
 
     if args.demo:
         from susanin_autopilot import sim
-        world, robot, camera = demo_frames()
+        world, robot, camera = demo_frames(vision.track_mode == 'line')
         source, fps = None, 20.0
     else:
         source = FrameSource(args.source)

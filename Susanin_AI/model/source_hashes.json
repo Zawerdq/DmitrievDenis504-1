@@ -1,0 +1,5 @@
+{
+  "scripts/path_follower.py": "44e5d7e20a3b14f64c2d2b5d8003d5a03d5270298aacf70cc639b614b729cfde",
+  "scripts/follow_tape_corner.py": "1ffeb666bcb2732c604a6f47f022230876323c85942e9781ebed36a0f9fe740b",
+  "scripts/vendor/pursuit.py": "0360bdb77f8ca29719f57906f96b168c95e9ac261674d8ef73c928f4bb3d6c30"
+}

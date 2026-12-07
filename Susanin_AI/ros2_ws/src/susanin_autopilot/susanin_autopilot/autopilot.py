@@ -82,6 +82,8 @@ class AutopilotConfig:
             raise ValueError('slow_on_turn должен быть в [0, 1]')
         if self.tunnel_min_time >= self.tunnel_max_time:
             raise ValueError('tunnel_min_time должен быть меньше tunnel_max_time')
+        # ROS 2 передаёт пустой маршрут строковым массивом [''].
+        self.route = [event for event in self.route if event]
         unknown = [event for event in self.route if event not in EVENTS]
         if unknown:
             raise ValueError(f'неизвестные события в route: {unknown}; допустимы {EVENTS}')

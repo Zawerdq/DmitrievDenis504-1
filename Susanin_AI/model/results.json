@@ -1,0 +1,243 @@
+[
+  {
+    "side": 0,
+    "result": "REACHED END",
+    "seconds": 5.07,
+    "pose": [
+      0.0,
+      1.3588235294117645,
+      0.0
+    ],
+    "height": 0.12,
+    "pitch": 45,
+    "speed": 0.45,
+    "grip": 0.75,
+    "peak_abs_heading_deg": 0.0
+  },
+  {
+    "side": -1,
+    "result": "REACHED END",
+    "seconds": 9.07,
+    "pose": [
+      -1.0524484259212865,
+      1.2961321354043531,
+      -1.5549019607843142
+    ],
+    "height": 0.12,
+    "pitch": 45,
+    "speed": 0.45,
+    "grip": 0.75,
+    "peak_abs_heading_deg": 94.81889786086565
+  },
+  {
+    "side": 1,
+    "result": "REACHED END",
+    "seconds": 9.13,
+    "pose": [
+      1.065614827701823,
+      1.2988632509407203,
+      1.5696078431372553
+    ],
+    "height": 0.12,
+    "pitch": 45,
+    "speed": 0.45,
+    "grip": 0.75,
+    "peak_abs_heading_deg": 95.32444885656932
+  },
+  {
+    "side": -1,
+    "result": "REACHED END",
+    "seconds": 13.73,
+    "pose": [
+      -1.0611550871058053,
+      1.295958678122138,
+      -1.555032679738562
+    ],
+    "height": 0.08,
+    "pitch": 35,
+    "speed": 0.3,
+    "grip": 0.6,
+    "peak_abs_heading_deg": 95.98728238426965,
+    "calibrated": true
+  },
+  {
+    "side": -1,
+    "result": "REACHED END",
+    "seconds": 6.8,
+    "pose": [
+      -1.058408971293517,
+      1.2970220482780692,
+      -1.57281045751634
+    ],
+    "height": 0.16,
+    "pitch": 55,
+    "speed": 0.6,
+    "grip": 0.6,
+    "peak_abs_heading_deg": 94.90877359343517,
+    "calibrated": true
+  },
+  {
+    "side": 1,
+    "result": "REACHED END",
+    "seconds": 13.73,
+    "pose": [
+      1.0539468822321294,
+      1.2985506061862082,
+      1.5717647058823534
+    ],
+    "height": 0.08,
+    "pitch": 35,
+    "speed": 0.3,
+    "grip": 0.6,
+    "peak_abs_heading_deg": 95.74761376408424,
+    "calibrated": true
+  },
+  {
+    "side": 1,
+    "result": "REACHED END",
+    "seconds": 6.8,
+    "pose": [
+      1.0557108488639948,
+      1.2982221125287972,
+      1.575947712418301
+    ],
+    "height": 0.16,
+    "pitch": 55,
+    "speed": 0.6,
+    "grip": 0.6,
+    "peak_abs_heading_deg": 95.08852505857428,
+    "calibrated": true
+  },
+  {
+    "side": -1,
+    "result": "REACHED END",
+    "seconds": 13.6,
+    "pose": [
+      -1.0556520309100652,
+      1.295795715764146,
+      -1.5508496732026154
+    ],
+    "height": 0.08,
+    "pitch": 35,
+    "speed": 0.3,
+    "grip": 0.6,
+    "peak_abs_heading_deg": 93.59059618241528,
+    "calibrated": false
+  },
+  {
+    "side": -1,
+    "result": "REACHED END",
+    "seconds": 6.87,
+    "pose": [
+      -1.0520396996845216,
+      1.2980808269342785,
+      -1.5498039215686281
+    ],
+    "height": 0.16,
+    "pitch": 55,
+    "speed": 0.6,
+    "grip": 0.6,
+    "peak_abs_heading_deg": 98.38396858612411,
+    "calibrated": false
+  },
+  {
+    "side": 1,
+    "result": "REACHED END",
+    "seconds": 13.6,
+    "pose": [
+      1.0562440494642427,
+      1.30011232086868,
+      1.571764705882354
+    ],
+    "height": 0.08,
+    "pitch": 35,
+    "speed": 0.3,
+    "grip": 0.6,
+    "peak_abs_heading_deg": 92.93150747690534,
+    "calibrated": false
+  },
+  {
+    "side": 1,
+    "result": "REACHED END",
+    "seconds": 6.93,
+    "pose": [
+      1.0727467731494196,
+      1.2986500638913798,
+      1.560261437908497
+    ],
+    "height": 0.16,
+    "pitch": 55,
+    "speed": 0.6,
+    "grip": 0.6,
+    "peak_abs_heading_deg": 98.92322298154134,
+    "calibrated": false
+  },
+  {
+    "side": -1,
+    "result": "REACHED END",
+    "seconds": 9.2,
+    "pose": [
+      -1.051540706605808,
+      1.2962485946489344,
+      -1.5562930068262135
+    ],
+    "height": 0.12,
+    "pitch": 45,
+    "speed": 0.45,
+    "grip": 0.75,
+    "peak_abs_heading_deg": 95.06711592674274,
+    "initial_offset_m": -0.03,
+    "initial_heading_deg": -8
+  },
+  {
+    "side": -1,
+    "result": "REACHED END",
+    "seconds": 9.2,
+    "pose": [
+      -1.0530298326544563,
+      1.296274658403216,
+      -1.556452091213003
+    ],
+    "height": 0.12,
+    "pitch": 45,
+    "speed": 0.45,
+    "grip": 0.75,
+    "peak_abs_heading_deg": 95.07623079069222,
+    "initial_offset_m": 0.03,
+    "initial_heading_deg": 8
+  },
+  {
+    "side": 1,
+    "result": "REACHED END",
+    "seconds": 9.2,
+    "pose": [
+      1.0519541066225075,
+      1.2981707961455191,
+      1.5760599343502582
+    ],
+    "height": 0.12,
+    "pitch": 45,
+    "speed": 0.45,
+    "grip": 0.75,
+    "peak_abs_heading_deg": 95.24474778926012,
+    "initial_offset_m": -0.03,
+    "initial_heading_deg": -8
+  },
+  {
+    "side": 1,
+    "result": "REACHED END",
+    "seconds": 9.2,
+    "pose": [
+      1.050017826015527,
+      1.298797198098523,
+      1.5709988891791544
+    ],
+    "height": 0.12,
+    "pitch": 45,
+    "speed": 0.45,
+    "grip": 0.75,
+    "peak_abs_heading_deg": 94.95477126103081,
+    "initial_offset_m": 0.03,
+    "initial_heading_deg": 8
+  }
+]

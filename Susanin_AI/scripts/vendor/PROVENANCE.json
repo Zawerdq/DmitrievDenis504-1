@@ -1,0 +1,9 @@
+{
+  "project": "AtsushiSakai/PythonRobotics",
+  "source_url": "https://github.com/AtsushiSakai/PythonRobotics/blob/master/PathTracking/pure_pursuit/pure_pursuit.py",
+  "retrieved": "2026-12-06",
+  "source_sha256": "d6702311927cb44cbe27546e6e76ba0b7371a6b0715013ac2a40735b299779eb",
+  "license": "MIT",
+  "reused_function": "pure_pursuit_steer_control (unmodified function body)",
+  "integration": "Single-target adapter, virtual WB=.05, MAX_STEER=89 degrees; steering converted to tracked-drive curvature"
+}
